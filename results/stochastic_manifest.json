@@ -1,0 +1,97 @@
+{
+  "milestone": "Milestone 5 stochastic pedestrian behavior",
+  "trip": {
+    "start": [
+      86,
+      "Third",
+      "NW"
+    ],
+    "end": [
+      82,
+      "First",
+      "SE"
+    ]
+  },
+  "model": {
+    "pattern": "wave",
+    "speed": 1.4,
+    "lag": 8.0,
+    "cycle": 90.0,
+    "block_m": 80.0,
+    "crossing_m": 12.0,
+    "pace_bounds": [
+      0.85,
+      1.15
+    ]
+  },
+  "trials": 20000,
+  "seed": 2026,
+  "bins": 1024,
+  "resonance_bins": 1024,
+  "cv_levels": [
+    0.0,
+    0.01,
+    0.02,
+    0.05,
+    0.1,
+    0.15,
+    0.2
+  ],
+  "acceleration_levels": [
+    0.0,
+    0.01,
+    0.02,
+    0.05,
+    0.1,
+    0.15,
+    0.2
+  ],
+  "within_levels": [
+    0.0,
+    0.01,
+    0.02,
+    0.05,
+    0.1,
+    0.15,
+    0.2
+  ],
+  "signal_levels": [
+    0.0,
+    0.5,
+    1.0,
+    2.0,
+    5.0,
+    10.0,
+    20.0
+  ],
+  "signal_resonance_levels": [
+    0.0,
+    0.5,
+    1.0,
+    2.0,
+    5.0,
+    10.0
+  ],
+  "correlation_levels": [
+    0.0,
+    0.25,
+    0.5,
+    0.75
+  ],
+  "files": [
+    "stochastic_acceleration_sweep.csv",
+    "stochastic_analytic_check.csv",
+    "stochastic_autocorrelation_sweep.csv",
+    "stochastic_convergence.csv",
+    "stochastic_interactions.csv",
+    "stochastic_reference_curve.csv",
+    "stochastic_replay_example.csv",
+    "stochastic_resonance_profiles.csv",
+    "stochastic_resonance_summary.csv",
+    "stochastic_signal_noise_sweep.csv",
+    "stochastic_uncertainty.png",
+    "stochastic_walking_cv.csv",
+    "stochastic_within_sweep.csv"
+  ],
+  "notes": "Paired common-random-number trials; positive unit-mean lognormal speeds; zero-uncertainty engine uses the original continuous-profile solver; exact deterministic convolution for between-only resonance."
+}

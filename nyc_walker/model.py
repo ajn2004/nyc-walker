@@ -25,11 +25,16 @@ class Model:
     ns_share: float = 0.5
     pattern: str = "independent"        # independent, wave, synchronized
     lag: float = 8.0                    # northbound wave delay per street, seconds
+    speed_cv: float = 0.0               # between-walker preferred speed CV
+    block_speed_cv: float = 0.0         # within-walker block speed CV
+    pace_error_cv: float = 0.0          # midpoint acceleration execution error CV
+    speed_corr: float = 0.0             # adjacent-block log-speed autocorrelation
 
     def __post_init__(self):
         lo, hi = self.pace_bounds
         values = (self.block_m, self.crossing_m, self.speed, lo, hi, self.cycle,
-                  self.ns_share, self.lag, *self.speeds.values())
+                  self.ns_share, self.lag, self.speed_cv, self.block_speed_cv,
+                  self.pace_error_cv, self.speed_corr, *self.speeds.values())
         if not all(map(isfinite, values)):
             raise ValueError("Parameters must be finite")
         if not 0 < self.crossing_m < self.block_m or self.speed <= 0:
@@ -40,11 +45,19 @@ class Model:
             raise ValueError("Cycle must be positive and WALK share strictly between 0 and 1")
         if self.pattern not in ("independent", "wave", "synchronized"):
             raise ValueError("Unknown signal pattern")
+        if min(self.speed_cv, self.block_speed_cv, self.pace_error_cv) < 0:
+            raise ValueError("Speed uncertainty coefficients must be nonnegative")
+        if not -1 <= self.speed_corr <= 1:
+            raise ValueError("speed_corr must lie in [-1, 1]")
         for (street, avenue), speed in self.speeds.items():
             Corner(street, avenue, "NW")
             if speed <= 0:
                 raise ValueError("Local speeds must be positive")
         object.__setattr__(self, "speeds", MappingProxyType(dict(self.speeds)))
+
+    @property
+    def uncertain(self) -> bool:
+        return bool(self.speed_cv or self.block_speed_cv or self.pace_error_cv)
 
     @property
     def split(self):
