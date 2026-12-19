@@ -114,10 +114,10 @@ def signals(model: Model, trials: int, seed: int) -> Sensor:
     cols = 1 if model.pattern == "synchronized" else len(AVENUES)
     offsets = rng.uniform(0, model.cycle, (trials, rows, cols))
 
-    def observe(junction: Junction, when: Array) -> Array:
+    def observe(junction: Junction, when: Array, *, indices=slice(None)) -> Array:
         street, avenue = junction
         y, x = street - STREETS.start, AVENUES.index(avenue)
-        origin = offsets[:, y % rows, x % cols]
+        origin = offsets[indices, y % rows, x % cols]
         delay = model.lag * y if model.pattern == "wave" else 0
         return model.phase(origin + when - delay)
 

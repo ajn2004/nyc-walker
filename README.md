@@ -1,12 +1,61 @@
 # NYC Walker
 
-How much time can a pedestrian save by turning instead of waiting at a light? The first experiment establishes a baseline by **ranking fixed routes before departure**. The walker can adjust pace after seeing a countdown. The choice of where to turn stays fixed throughout each walk.
+How much time can a pedestrian save by changing direction as the lights change? The [Markov decision notebook](wait_or_turn.ipynb) compares an adaptive walker to the best fixed path at 51 walking speeds. The [original notebook](upper_east_side.ipynb) covers fixed routes, signal timing and step-by-step replay. Both use a synthetic square grid.
 
-Open [the worked notebook](upper_east_side.ipynb) for the route diagrams, a walking-speed sweep, holdout comparisons and a replay of what the walker saw. Everything here uses a synthetic square grid and synthetic lights.
+## Milestone 2 · Wait or turn
 
-## First result
+At the northeast corner of **E 85th and Second**, imagine walking south toward E 82nd and First. You can wait to cross 85th or walk east along it now. At 1.4 m/s, wait if the red has less than **14.74 seconds** left under independent signals, or **24.69 seconds** under the northbound wave. With 20 seconds left, the two models recommend opposite moves. These limits are conditional on that corner, heading, destination and timing law.
 
-Walk from the **northwest corner of E 86th and Third** to the **southeast corner of E 82nd and First**. All 2,002 monotone routes cover 504 m including eight crossings. We ranked them on 1,000 shared signal draws per scenario (seed 42). We then compared the following three fixed paths on 10,000 fresh draws (seed 43).
+For the whole trip from the northwest corner of E 86th and Third to the southeast corner of E 82nd and First, the following are expected seconds saved against the best fixed route at **each** speed. The last two columns isolate how much of that gain comes from the option to stand at a red when taking a sidewalk is possible.
+
+| Speed (m/s) | Independent, total | Wave, total | Independent, waiting | Wave, waiting |
+| ---: | ---: | ---: | ---: | ---: |
+| 1.0 | 71.01 | 42.47 | 1.51 | 5.30 |
+| 1.2 | 72.14 | 45.70 | 1.77 | 2.64 |
+| 1.4 | 72.91 | 40.48 | 1.95 | 6.54 |
+| 1.6 | 73.43 | 34.35 | 2.06 | 8.58 |
+| 1.8 | 73.80 | 27.37 | 2.12 | 9.23 |
+| 2.0 | 74.07 | 16.30 | 2.16 | 9.87 |
+
+At 1.4 m/s on the wave, the best fixed path averages 432.28 s. The optimized policy that takes the sidewalk whenever the crossing would require waiting averages 398.35 s. Allowing voluntary waits gets the mean down to 391.81 s. The restricted policy may still wait at corners with no onward sidewalk and adjust pace on the approach.
+
+The **wave-aware** policy knows the synthetic phase relationship along the current avenue. It cannot read a neighboring clock in advance. A second walker assumes fresh phases even when facing the wave. In 20,000 shared trials at 1.4 m/s, that walker still saved 36.17 s on average versus the best fixed route. See the notebook for paired uncertainty and comparisons.
+
+### Reproduce the comparison
+
+```sh
+uv run --extra notebook jupyter lab wait_or_turn.ipynb
+uv run python -m nyc_walker --pattern wave --sweep 1 1.2 1.4 1.6 1.8 2 --csv speeds.csv
+uv run python -m nyc_walker --pattern independent --speed 1.4 --waits --csv corners.csv
+```
+
+```python
+from nyc_walker import Corner, Model, Policy, Trip, paired_trials, speed_sweep
+
+trip = Trip()  # 86th & Third NW to 82nd & First SE
+model = Model(pattern="wave", speed=1.4, lag=8)
+policy = Policy(trip, model)
+here = Corner(85, "Second", "NE")
+print(policy.decide(here, walk="EW", countdown=20))  # S
+print(policy.action_costs(here, phase=70))  # cycle starts at N/S WALK
+intervals = policy.wait_intervals()
+print(intervals[intervals.corner == here])
+print(speed_sweep([1., 1.4, 1.8], trip, model))
+print(paired_trials(trip, model, trials=20_000, seed=2026).saved_s.describe())
+```
+
+### How the policy works
+
+- The state is a corner, the phase on that intersection's clock, and whether the walker is at the curb or the midpoint approaching it. Every edge reduces Manhattan distance, so backward induction solves this finite Markov decision process.
+- At the curb, choose the step minimizing elapsed time plus expected time left. At the midpoint, evaluate the same choices including their approach pace. The intended next step determines the second-half pace under the original rules. The walker follows the committed sidewalk to the curb before changing direction.
+- A new independent clock has uniform phase at first sight. For the wave, this reset occurs on entering a different avenue. On a linked clock, phase advances according to elapsed time and the signed offset between streets. Neither solver nor walker gets a map of realized offsets.
+- Time to go is piecewise affine in phase. The solver propagates each interval across signal changes, splits at action-cost intersections and integrates the lowest cost over a uniform departure phase. `wait_intervals()` reports the open ranges of remaining red where waiting, taking the sidewalk or either is optimal. Use `decide()` at a boundary. The table covers corners with one crossing and one sidewalk, while the solver also handles two crossings, two sidewalks and forced moves.
+- `best_fixed()` keeps whole route continuations. It discards a continuation only when another covers it for every phase and both entry modes, or when a fresh clock makes only the mean relevant. It optimizes over all monotone paths, independently of the Monte Carlo candidate limit. Tied optima return one representative. Large correlated grids can require many continuations.
+- `speed_sweep()` reports integrated means. `turn_s` uses the reoptimized restricted policy, `saved_s = fixed_s - adaptive_s`, and `wait_gain_s = turn_s - adaptive_s`. `paired_trials()` replays on shared clocks and returns the adaptive path, actual voluntary waiting time, and results for the independent policy. Individual walks can lose time despite a better mean.
+
+## Milestone 1 · Fixed routes
+
+Walk from the **northwest corner of E 86th and Third** to the **southeast corner of E 82nd and First**. All 2,002 monotone routes cover 504 m including eight crossings. The original notebook ranked them on 1,000 shared signal draws per scenario (seed 42). It then compared the following three fixed paths on 10,000 fresh draws (seed 43).
 
 | Route | Independent lights | Northbound wave |
 | --- | ---: | ---: |
@@ -69,8 +118,4 @@ for pace in (1.0, 1.4, 1.8):
 | `delta_s` | Paired mean time minus the first path's time in `compare_paths` |
 | `lower_s`, `upper_s` | Approximate 95% interval for that paired difference |
 
-For independent lights, a monotone path reaches each new junction with a uniform phase. The code splits a visit at the phases where a pace choice or WALK state can change. Between those boundaries elapsed time is affine in phase, so the midpoint of each interval gives its mean. Both crossings at a junction stay together in this calculation. Coordinated patterns break the independent-arrival assumption, so only simulation results are reported for them.
-
-## Milestone 1 · Fixed routes
-
-Complete. The experiment covers enumeration, paired signal draws, midpoint observations, local walking speeds, bounded pace changes, replay and validation against analytic waits. The next research question is how much an adaptive policy can improve on this baseline when it can choose between crossing and turning at a corner.
+For independent lights, a monotone path reaches each new junction with a uniform phase. The code splits a visit at the phases where a pace choice or WALK state can change. Between those boundaries elapsed time is affine in phase, so the midpoint of each interval gives its mean. Both crossings at a junction stay together in this calculation. The original ranking reports only simulation results for coordinated patterns. The Markov solver also tracks correlated phases and can integrate those patterns.

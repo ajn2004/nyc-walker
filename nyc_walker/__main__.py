@@ -1,7 +1,7 @@
 """Small CLI for running a notebook experiment from the repository root."""
 import argparse
 
-from . import Corner, Model, Trip, rank_routes
+from . import Corner, Model, Policy, Trip, rank_routes, speed_sweep
 
 
 def parse_corner(text):
@@ -28,7 +28,12 @@ def main():
     p.add_argument("--trials", type=int, default=1000)
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--limit", type=int, default=5000, help="maximum routes to test")
-    p.add_argument("--csv", help="save full ranking")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--sweep", type=float, nargs="+", metavar="MPS",
+                      help="compare fixed and adaptive means at each speed")
+    mode.add_argument("--waits", action="store_true",
+                      help="report wait versus turn intervals at the chosen speed")
+    p.add_argument("--csv", help="save the full output table")
     args = p.parse_args()
     trip = Trip(args.start, args.end)
     try:
@@ -39,6 +44,17 @@ def main():
         model = Model(speed=args.speed, speeds=local, cycle=args.cycle, ns_share=args.share,
                       lag=args.lag, block_m=args.block, pattern=args.pattern,
                       pace_bounds=(1, 1) if args.steady else Model().pace_bounds)
+        if args.sweep or args.waits:
+            if args.sweep:
+                table = speed_sweep(args.sweep, trip, model)
+            else:
+                table = Policy(trip, model).wait_intervals()
+                table["corner"] = table.corner.map(lambda c: f"{c.street} {c.avenue} {c.side}")
+            print(f"Synthetic {model.pattern} lights | phase-integrated policy")
+            print(table.round(3).to_string(index=False))
+            if args.csv:
+                table.to_csv(args.csv, index=False)
+            return
         print(f"Synthetic {model.pattern} lights | {args.trials:,} paired trials | "
               f"{min(args.limit, trip.count):,} of {trip.count:,} paths", flush=True)
         study = rank_routes(trip, model, trials=args.trials, seed=args.seed, limit=args.limit)
