@@ -105,14 +105,31 @@ def visits(trip: Trip, path: str) -> list[Visit]:
     return result
 
 
-def signals(model: Model, trials: int, seed: int) -> Sensor:
-    """Freeze paired worlds. A sensor returns only the selected local reading."""
+def signals(model: Model, trials: int, seed: int, *, lag_sd: float = 0.) -> Sensor:
+    """Freeze paired worlds. A sensor returns only the selected local reading.
+
+    For waves, lag_sd adds independent Gaussian errors to the phase lag
+    between adjacent streets. The errors stay fixed within each trial.
+    """
     if type(trials) is not int or trials < 1:
         raise ValueError("trials must be a positive integer")
+    if not isfinite(lag_sd) or lag_sd < 0 or (lag_sd and model.pattern != "wave"):
+        raise ValueError("lag_sd must be nonnegative and applies only to a wave")
     rng = np.random.default_rng(seed)
     rows = len(STREETS) if model.pattern == "independent" else 1
     cols = 1 if model.pattern == "synchronized" else len(AVENUES)
     offsets = rng.uniform(0, model.cycle, (trials, rows, cols))
+
+    if lag_sd:
+        # Freeze independent errors on successive northbound links. Uniform
+        # starting phases keep the reverse transition law symmetric as well.
+        rows = len(STREETS)
+        increments = rng.normal(0., lag_sd, (trials, rows - 1, cols))
+        clocks = np.empty((trials, rows, cols))
+        clocks[:, :1] = offsets
+        np.cumsum(increments, axis=1, out=clocks[:, 1:])
+        np.subtract(offsets, clocks[:, 1:], out=clocks[:, 1:])
+        offsets = clocks
 
     def observe(junction: Junction, when: Array, *, indices=slice(None)) -> Array:
         street, avenue = junction

@@ -1,7 +1,7 @@
 """Small CLI for running a notebook experiment from the repository root."""
 import argparse
 
-from . import Corner, Model, Policy, Trip, rank_routes, speed_sweep
+from . import Corner, Model, Policy, Trip, noise_sweep, rank_routes, speed_sweep
 
 
 def parse_corner(text):
@@ -23,7 +23,8 @@ def main():
     p.add_argument("--cycle", type=float, default=90, help="seconds")
     p.add_argument("--share", type=float, default=0.5, help="fraction open to N/S starts")
     p.add_argument("--block", type=float, default=80, help="centerline spacing in meters")
-    p.add_argument("--pattern", choices=("independent", "synchronized", "wave"), default="independent")
+    p.add_argument("--pattern", choices=("independent", "synchronized", "wave"),
+                   help="default independent, or wave with --noise")
     p.add_argument("--lag", type=float, default=8, help="wave delay per block north in seconds")
     p.add_argument("--trials", type=int, default=1000)
     p.add_argument("--seed", type=int, default=42)
@@ -33,8 +34,19 @@ def main():
                       help="compare fixed and adaptive means at each speed")
     mode.add_argument("--waits", action="store_true",
                       help="report wait versus turn intervals at the chosen speed")
+    p.add_argument("--noise", type=float, nargs="+", metavar="SD",
+                   help="SDs in seconds for wave lag errors, optionally paired with --sweep")
+    p.add_argument("--assume-perfect", action="store_true",
+                   help="apply the clean-wave policies at each --noise level")
+    p.add_argument("--bins", type=int, default=4096, help="phase grid resolution for --noise")
     p.add_argument("--csv", help="save the full output table")
     args = p.parse_args()
+    if args.assume_perfect and not args.noise:
+        p.error("--assume-perfect requires --noise")
+    if args.noise and args.waits:
+        p.error("Use --noise to compare trip times, or --waits for exact clean-light intervals")
+    if not args.pattern:
+        args.pattern = "wave" if args.noise else "independent"
     trip = Trip(args.start, args.end)
     try:
         local = {}
@@ -44,8 +56,11 @@ def main():
         model = Model(speed=args.speed, speeds=local, cycle=args.cycle, ns_share=args.share,
                       lag=args.lag, block_m=args.block, pattern=args.pattern,
                       pace_bounds=(1, 1) if args.steady else Model().pace_bounds)
-        if args.sweep or args.waits:
-            if args.sweep:
+        if args.noise or args.sweep or args.waits:
+            if args.noise:
+                table = noise_sweep(args.sweep or [args.speed], args.noise, trip, model,
+                                    bins=args.bins, assume_perfect=args.assume_perfect)
+            elif args.sweep:
                 table = speed_sweep(args.sweep, trip, model)
             else:
                 table = Policy(trip, model).wait_intervals()

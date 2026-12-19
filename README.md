@@ -1,6 +1,50 @@
 # NYC Walker
 
-How much time can a pedestrian save by changing direction as the lights change? The [Markov decision notebook](wait_or_turn.ipynb) compares an adaptive walker to the best fixed path at 51 walking speeds. The [original notebook](upper_east_side.ipynb) covers fixed routes, signal timing and step-by-step replay. Both use a synthetic square grid.
+A pedestrian routing simulator on a synthetic Upper East Side grid, from E 60th to E 100th. The [fixed-route notebook](upper_east_side.ipynb) ranks paths before departure. The [Markov decision notebook](wait_or_turn.ipynb) lets the walker adapt at each corner. The [noise experiment](noisy_waves.ipynb) tests how reliable the signal timing needs to be.
+
+## Milestone 3 · Noisy coordinated lights
+
+How much of the benefit of waiting survives when the lights along an avenue are only approximately coordinated? The [full sweep](results/noise_sweep.csv) includes 972 combinations of speed, noise and policy assumptions.
+
+On the 86th and Third to 82nd and First trip, the option to wait still pays at every noise level tested when **both** walkers adjust their decision rules for the noise. Its value approaches the independent-light result, about 1.5–2.2 seconds per trip across these speeds. The approach can be nonmonotonic. At 1.0 m/s, the gain drops to about 0.62 s at 16 s of noise, then rises toward 1.51 s.
+
+![Expected time saved by allowing waits at six walking speeds under two assumptions about signal coordination](results/noisy_waves.png)
+
+The first three numerical columns are seconds saved **per trip** relative to taking an open sidewalk when a crossing would require a standing wait. Both walkers can still change direction elsewhere, and both use the same pacing and visibility rules. The last two columns measure **timing noise per block**, in seconds of standard deviation.
+
+| Speed (m/s) | Perfect wave | 5 s noise | 20 s noise | Noise that halves the gain | First loss with perfect-wave rules |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1.0 | 5.30 | 2.76 | 0.74 | 5.2 | 4.8 |
+| 1.2 | 2.64 | 2.39 | 1.81 | None through 60 | None through 60 |
+| 1.4 | 6.54 | 6.55 | 2.97 | 18.2 | 30.7 |
+| 1.6 | 8.58 | 8.34 | 3.50 | 16.3 | 18.0 |
+| 1.8 | 9.23 | 7.37 | 3.60 | 14.4 | 6.1 |
+| 2.0 | 9.87 | 4.87 | 3.54 | 4.6 | 0.8 |
+
+The last column changes the assumption. Both walkers keep applying their own zero-noise policies while reacting to the countdowns they actually see. With these rules at 2.0 m/s, waiting starts losing near 0.8 s of noise and recovers around 20 s. The simulated timing is unusually sensitive at this speed. A walker who starts south at the beginning of WALK and quickens pace at the next midpoint can miss the following WALK by just 0.78 s. Changing the mean lag by one second can flip the result.
+
+### Reproduce the noise experiment
+
+```sh
+uv run --extra notebook jupyter lab noisy_waves.ipynb
+uv run python -m nyc_walker --sweep 1 1.2 1.4 1.6 1.8 2 --noise 0 1 5 10 20 40 60 --bins 8192
+uv run python -m nyc_walker --speed 2 --noise 0 0.5 1 3 5 --assume-perfect
+```
+
+```python
+from nyc_walker import Model, noise_sweep, noise_trials
+
+wave = Model(pattern="wave", lag=8, speed=1.4)
+print(noise_sweep([1.0, 1.4, 2.0], [0, 1, 5, 10, 20], model=wave, bins=8192))
+sample = noise_trials(5, model=wave, trials=20_000, seed=3007)
+print(sample.wait_gain_s.mean(), sample.wait_gain_s.sem())
+```
+
+- Each avenue begins at an independent uniform phase. Each step north adds a delay of 8 s plus an independent Gaussian error. The error SD is the noise level. Offsets accumulate spatially, wrap on a 90 s clock and stay fixed within a trial. Each pair of walkers shares the realization. Errors can reverse the order of neighboring lights. The countdown itself is exact once it becomes visible.
+- The walker sees the upcoming signal at the sidewalk midpoint. A new avenue has a fresh phase. A new signal on the same avenue has a conditional phase distribution centered on the original wave prediction. The policy averages over this unknown error before choosing a sidewalk. A second crossing at the current junction uses the same clock.
+- Zero noise uses the original exact solver. For positive noise, a circular convolution applies the wrapped Gaussian transition to the next midpoint's value function. The published run uses 8,192 phase samples. The notebook checks resolution and validates selected estimates against paired forward trials.
+- `wait_gain_s = turn_s - adaptive_s`. Positive numbers favor allowing waits. `independent_s` evaluates the same policy assumptions on independent lights. `excess_s` subtracts that reference. The half-gain column above uses the full initial benefit. The notebook also measures when half the extra benefit above the independent reference is gone.
+- `assume_perfect=True` holds the decision rules fixed, including their reactions to local observations. The usual `Policy` and `speed_sweep` APIs still describe the zero-noise model. Use `noise_sweep` for integrated comparisons and `noise_trials` for paired walks with spatial noise.
 
 ## Milestone 2 · Wait or turn
 

@@ -12,7 +12,14 @@ from .model import Model, signals, visits, walk
 from .policy import Policy
 
 
-def _rollout(policy, trials, observe):
+def _prefer_second(edges, a, b):
+    # The constrained policy assigns the sidewalk cost to infeasible
+    # crossings, so it must take the sidewalk on a tie.
+    prefer_second = edges[0].crossing and not edges[1].crossing
+    return (a > b + EPS) | ((np.abs(a - b) <= EPS) & prefer_second)
+
+
+def _rollout(policy, trials, observe, *, action_values=None):
     """Simulate groups of walkers at a curb or at the preceding midpoint.
 
     At a midpoint the walker can predict the local phase at the curb exactly.
@@ -49,12 +56,12 @@ def _rollout(policy, trials, observe):
             choices = policy._choices[node]
             pick = np.zeros(len(indices), dtype=int)
             if len(choices) == 2:
-                a, b = [v.midpoint if halfway else v.curb for v in choices]
-                diff = a.values(clock) - b.values(clock)
-                # Prefer an open sidewalk on a tie. The restricted policy uses
-                # the sidewalk value in place of an infeasible crossing.
-                prefer_second = edges[0].crossing and not edges[1].crossing
-                pick = (diff > EPS) | ((np.abs(diff) <= EPS) & prefer_second)
+                if action_values is None:
+                    costs = [v.midpoint if halfway else v.curb for v in choices]
+                    a, b = (v.values(clock) for v in costs)
+                else:
+                    a, b = action_values(node, clock, halfway)
+                pick = _prefer_second(edges, a, b)
             for i, edge in enumerate(edges):
                 chosen = pick == i
                 if not chosen.any():
