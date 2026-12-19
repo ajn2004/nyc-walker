@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nyc-walker"
+version = "0.1.0"
+description = "Paired walking-time experiments on a synthetic Upper East Side grid"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24", "pandas>=2"]
+
+[project.optional-dependencies]
+notebook = ["jupyterlab>=4", "matplotlib>=3.7"]
+
+[tool.setuptools]
+packages = ["nyc_walker"]
