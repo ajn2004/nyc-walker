@@ -1,7 +1,7 @@
 """Small CLI for running a notebook experiment from the repository root."""
 import argparse
 
-from . import Corner, Model, Policy, Trip, noise_sweep, rank_routes, speed_sweep
+from . import Corner, Model, Policy, Trip, noise_sweep, rank_routes, speed_sweep, timing_sweep
 
 
 def parse_corner(text):
@@ -20,11 +20,17 @@ def main():
     p.add_argument("--local", action="append", default=[], metavar="85,Third,1.2",
                    help="override approach and crossing speed, repeatable")
     p.add_argument("--steady", action="store_true", help="disable midpoint pace adjustment")
-    p.add_argument("--cycle", type=float, default=90, help="seconds")
+    periods = p.add_mutually_exclusive_group()
+    periods.add_argument("--cycle", type=float, default=90, help="seconds")
+    periods.add_argument("--cycles", type=float, nargs="+", metavar="SECONDS",
+                         help="compare wave periods with optional --blocks and --sweep")
     p.add_argument("--share", type=float, default=0.5, help="fraction open to N/S starts")
-    p.add_argument("--block", type=float, default=80, help="centerline spacing in meters")
+    lengths = p.add_mutually_exclusive_group()
+    lengths.add_argument("--block", type=float, default=80, help="centerline spacing in meters")
+    lengths.add_argument("--blocks", type=float, nargs="+", metavar="METERS",
+                         help="compare wave block lengths with optional --cycles and --sweep")
     p.add_argument("--pattern", choices=("independent", "synchronized", "wave"),
-                   help="default independent, or wave with --noise")
+                   help="default independent, or wave with --noise, --blocks or --cycles")
     p.add_argument("--lag", type=float, default=8, help="wave delay per block north in seconds")
     p.add_argument("--trials", type=int, default=1000)
     p.add_argument("--seed", type=int, default=42)
@@ -43,10 +49,11 @@ def main():
     args = p.parse_args()
     if args.assume_perfect and not args.noise:
         p.error("--assume-perfect requires --noise")
-    if args.noise and args.waits:
-        p.error("Use --noise to compare trip times, or --waits for exact clean-light intervals")
+    timing = args.blocks or args.cycles
+    if (args.noise or timing) and args.waits:
+        p.error("--waits requires a single block length and period with no noise")
     if not args.pattern:
-        args.pattern = "wave" if args.noise else "independent"
+        args.pattern = "wave" if args.noise or timing else "independent"
     trip = Trip(args.start, args.end)
     try:
         local = {}
@@ -56,8 +63,13 @@ def main():
         model = Model(speed=args.speed, speeds=local, cycle=args.cycle, ns_share=args.share,
                       lag=args.lag, block_m=args.block, pattern=args.pattern,
                       pace_bounds=(1, 1) if args.steady else Model().pace_bounds)
-        if args.noise or args.sweep or args.waits:
-            if args.noise:
+        if timing or args.noise or args.sweep or args.waits:
+            if timing:
+                table = timing_sweep(args.blocks or [args.block], args.cycles or [args.cycle],
+                                     args.sweep or [args.speed], trip, model,
+                                     lag_sds=args.noise or [0.], bins=args.bins,
+                                     assume_perfect=args.assume_perfect)
+            elif args.noise:
                 table = noise_sweep(args.sweep or [args.speed], args.noise, trip, model,
                                     bins=args.bins, assume_perfect=args.assume_perfect)
             elif args.sweep:

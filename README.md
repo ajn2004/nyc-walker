@@ -2,6 +2,52 @@
 
 A pedestrian routing simulator on a synthetic Upper East Side grid, from E 60th to E 100th. The [fixed-route notebook](upper_east_side.ipynb) ranks paths before departure. The [Markov decision notebook](wait_or_turn.ipynb) lets the walker adapt at each corner. The [noise experiment](noisy_waves.ipynb) tests how reliable the signal timing needs to be.
 
+## Milestone 4 · Where the timing peaks come from
+
+**Waiting is most valuable just before the walker becomes fast enough to catch the next WALK.** On the 86th and Third to 82nd and First trip, the [timing experiment](resonance.ipynb) varies square block spacing from 50 to 130 m, period from 60 to 120 s and speed from 0.80 to 2.60 m/s. The [full sweep](results/timing_sweep.csv) covers 9,430 combinations under perfect coordination.
+
+![Seconds saved by having the option to wait at different walking speeds and block lengths, with the predicted cutoffs overlaid](results/resonance.png)
+
+A red light can send many walkers into a crossing at exactly the start of WALK. The next light along the avenue then depends on how long it takes to cross and reach the following curb. With 80 m blocks, the earliest southbound arrival advances the next clock by `(12 + 34 + 34 / 1.15) / speed + 8` seconds. The first 12 m are the crossing, the next 34 m are at normal pace, and the final 34 m allow a 15% speed increase. The 8 s term comes from walking against the northbound wave.
+
+Set that time equal to the end of WALK, half a cycle plus any whole cycles. At equality the light has turned red. With 90 s lights the first threshold is **2.0423 m/s**. At a fixed 2 m/s, the same boundary occurs at **78.33 m** spacing with a 90 s period, or **91.57 s** period with 80 m spacing.
+
+| Spacing (m) | Period (s) | Cutoff (m/s) | Gain on a near miss (s) | Gain on a near catch (s) |
+| ---: | ---: | ---: | ---: | ---: |
+| 60 | 90 | 1.537 | 12.26 | 3.07 |
+| 80 | 90 | 2.042 | 9.96 | 2.28 |
+| 100 | 90 | 2.548 | 8.41 | 1.70 |
+| 80 | 105 | 1.698 | 11.87 | 2.71 |
+| 80 | 120 | 1.453 | 13.77 | 3.14 |
+
+The columns compare speeds that put the earliest arrival 0.05 s late or early after a phase-zero start. Gain is the average **whole-trip** time saved by allowing voluntary waits over taking the available sidewalk when crossing would require standing still. Both walkers can choose their route and adjust pace after the midpoint reveal.
+
+- A predicted closing falls within the speed sweep on 193 of the 205 grids. On all 193, the last sampled speed before a closing gives the highest gain, followed by the largest drop. There are 127 peaks at a half-cycle and 66 one cycle later. The prediction that ignores the midpoint speed increase misses all 193 drops at 0.04 m/s resolution.
+- Across [46 finer comparisons](results/timing_probes.csv), the median drop across that 0.10 s interval goes from **8.56 s** under perfect timing to **0.35 s** with 1 s of Gaussian noise per block and **0.06 s** with 5 s. Both policies account for noise here. Independent lights give less than 0.003 s change in every pair.
+- The [close-up around 2 m/s](results/timing_zoom.csv) also tests rules that assume perfect coordination. At 1 s of noise and the same 0.783 s near miss as in the original experiment, the waiting rule loses time in 22 of 29 first-window cases and none of the 17 later-window cases. The noisy calculations use 16,384 phase samples.
+
+![Timing noise smooths the sharp change in waiting value, while decisions based on perfect coordination can lose time](results/timing_noise.png)
+
+These results depend on exact countdowns, a sharp WALK cutoff and a common base pace. The peak locations are predictions for this synthetic trip. Real signal schedules, reaction times and variable speeds could shift or broaden them.
+
+### Reproduce the timing experiment
+
+```sh
+uv run --extra notebook jupyter lab resonance.ipynb
+uv run python -m nyc_walker --blocks 60 80 100 --cycles 75 90 105 --sweep 1.4 1.6 1.8 2.0 --noise 0 1 5 --csv timing.csv
+```
+
+```python
+from nyc_walker import Model, timing_sweep, walk_cutoff
+
+wave = Model(pattern="wave", lag=8)
+print(walk_cutoff(wave))                 # first southbound closing
+print(walk_cutoff(wave, "N", window=1)) # next cycle going north
+print(timing_sweep([60, 80], [90, 120], [1.4, 2.0], model=wave, lag_sds=[0, 1, 5]))
+```
+
+The notebook loads the published runs by default. Set `recompute = True` to regenerate them. The sweep keeps the supplied crossing width and lag fixed. `fast_cycles` is the fastest one-block phase advance in cycles, using the base speed at both intersections. The trip solver still honors local speed overrides. `gain_cycles` is the trip gain divided by the period.
+
 ## Milestone 3 · Noisy coordinated lights
 
 How much of the benefit of waiting survives when the lights along an avenue are only approximately coordinated? The [full sweep](results/noise_sweep.csv) includes 972 combinations of speed, noise and policy assumptions.
