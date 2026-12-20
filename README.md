@@ -28,35 +28,35 @@ The remaining value of having the option to wait is durable across walking-speed
 
 ### Independent sweeps
 
-Each source was varied while the others stayed at zero (20,000 paired trials, seed 2026, 1024 phase bins; signal timing noise uses the validated deep phase solver).
+Each source was varied while the others stayed at zero (20,000 paired trials, seed 2026; 1024 phase bins for the stochastic grid and 4096 phase bins for the signal-noise sweep).
 
 | Sweep | Range | Adaptive vs fixed (s) | Waiting value (s) | Deterministic loss (s) | Loss probability |
 | --- | --- | ---: | ---: | ---: | ---: |
-| Acceleration execution CV | 0% -> 20% | 40.42 -> 38.53 | 6.65 -> 7.74 | 0.00 -> 5.79 | 1% -> 2% |
-| Within-walker block CV | 0% -> 20% | 40.42 -> 44.72 | 6.65 -> 5.21 | 0.00 -> 22.59 | 1% -> 7% |
+| Acceleration execution CV | 0% -> 20% | 40.42 -> 38.64 | 6.65 -> 7.68 | 0.00 -> 5.94 | 1% -> 2% |
+| Within-walker block CV | 0% -> 20% | 40.42 -> 44.81 | 6.65 -> 5.32 | 0.00 -> 22.68 | 1% -> 7% |
 | Signal timing noise SD | 0 -> 20 s/block | 40.42 -> 60.95 | 6.65 -> 2.84 | 0.00 -> 4.92 | 1% -> 4% |
 
-Uncertainty-aware midpoint pacing raises the value of waiting slightly under acceleration execution error: the walker hedges between intended pace choices instead of trusting an exact pace, while the deterministic-assumption walker cannot. At high signal noise, coordination is largely erased: waiting value falls toward 2.8 s and the adaptive advantage moves toward the independent-light regime. Within-walker variation is observed at the midpoint after the first half, so walkers compensate with pace; at 20% CV the waiting value falls to 5.21 s and adaptive walkers lose to the fixed route in 7% of trials.
+Uncertainty-aware midpoint pacing raises the value of waiting slightly under acceleration execution error: the walker hedges between intended pace choices instead of trusting an exact pace, while the deterministic-assumption walker cannot. At high signal noise, coordination is largely erased: waiting value falls toward 2.8 s and the adaptive advantage moves toward the independent-light regime. Within-walker variation is observed at the midpoint after the first half, so walkers compensate with pace; at 20% CV the waiting value falls to 5.32 s and adaptive walkers lose to the fixed route in 7% of trials.
 
-Autocorrelation in within-walker speed at 10% within CV changes the mean results only modestly: across correlations 0, 0.25, 0.5, and 0.75 the adaptive mean moves from 395.22 to 395.43 s, while waiting value stays 6.6–6.7 s. The interaction scenarios in [results/stochastic_interactions.csv](results/stochastic_interactions.csv) show the four sources combine nearly additively for mean routing advantage, with the largest misspecification loss when between-walker and within-walker variation are both present.
+Autocorrelation in within-walker speed at 10% within CV changes the mean results only modestly: across correlations 0, 0.25, 0.5, and 0.75 the adaptive mean moves from 395.26 to 395.40 s, while waiting value stays 6.4–6.7 s. The interaction scenarios in [results/stochastic_interactions.csv](results/stochastic_interactions.csv) show the four sources combine nearly additively for mean routing advantage, with the largest misspecification loss when between-walker and within-walker variation are both present.
 
 ### Resonance broadening and analytic prediction
 
-The first coordinated closing at 80 m / 90 s remains near **2.0423 m/s**. Propagating the speed/execution/timing uncertainty into arrival-time variance at the next curb and then into speed units gives a Gaussian speed width `sigma_v = v * sqrt(CV_T^2 + (sigma_lag / T0)^2)`, or equivalently `v * sigma_phase_s / T0` when a signal lag error is present. The fitted resonance widths are compared with this prediction in [results/stochastic_analytic_check.csv](results/stochastic_analytic_check.csv) and plotted in the notebook.
+The first coordinated closing at 80 m / 90 s remains near **2.0423 m/s**. Propagating the speed/execution/timing uncertainty into arrival-time variance at the next curb and then into speed units gives an analytic Gaussian speed width `sigma_v = v * sigma_phase_s / t0`, where `t0` is the deterministic arrival time at the next curb. The fitted resonance widths are compared with this prediction in [results/stochastic_analytic_check.csv](results/stochastic_analytic_check.csv) and plotted in the notebook. The primary fit convolves the exact deterministic wait-gain curve with a Gaussian speed kernel (`conv_*`); the single-step `fit_sigma_mps` is a diagnostic and is less stable once uncertainty distorts the curve shape.
 
 The analytic prediction works best where the uncertainty is not compensated later in the trip:
 
-- **Between-walker speed CVs of 1–20%** broaden the convolved resonance width in direct proportion to the analytic `sigma_v`, from 0.020 to 0.404 m/s; fitted convolved widths are within 4% of prediction at every level, and the resonant step amplitude stays near 1.0 relative to the clean curve. The local peak height drops from 9.6 s to 5.1 s above the local minimum as the peak spreads.
-- **Acceleration execution CVs of 1–20%** give convolved widths within about 6–13% of the analytic formula once uncertainty-aware midpoint pacing is used (the acceleration segment carries about 39% of first-arrival time in the prediction).
-- **Within-walker block-speed CVs** track the prediction at small CVs (1–5%), but at 15–20% a walker observes the first half of the block at the midpoint and compensates with pace: the effective convolved width saturates near 0.2–0.24 m/s instead of reaching the analytic 0.35 m/s, and the fitted amplitude falls to about 0.68 of the clean curve.
-- **Signal timing noise** matches the propagation prediction through about 1 s per block; by 10 s the local resonance is washed out and the fitted amplitude drops to about 0.66, consistent with the earlier noise experiment.
+- **Between-walker speed CVs of 1–20%** broaden the convolved resonance width in direct proportion to the analytic `sigma_v`, from 0.020 to 0.404 m/s; fitted convolved widths are within about 4% of prediction at every level (ratios 0.98–1.04), and the resonant amplitude stays within about 6% of the clean curve. The local peak-to-minimum contrast falls from 9.6 s to 5.1 s as the peak spreads.
+- **Acceleration execution CVs of 1–20%** give convolved widths within about 20% of the analytic formula once uncertainty-aware midpoint pacing is used: ratios are 1.00–1.05 through 10% CV, 1.20 at 15% CV, and 1.02 at 20% CV. Midpoint pace hedging raises the fitted amplitude to roughly 1.15–1.22 times the clean curve at 15–20% CV.
+- **Within-walker block-speed CVs** give convolved widths about 14–21% wider than the first-arrival prediction through 10% CV as the midpoint policy reacts to the first-half speed; at 15% the ratio is 0.98, and at 20% observation and pace compensation saturate the fitted convolved `sigma` near 0.26 m/s instead of the analytic 0.35 m/s (ratio 0.74), while the fitted amplitude falls to about 0.80 of the clean curve.
+- **Signal timing noise** matches the propagation prediction through about 1 s per block (width ratios 1.10 and 1.05 at 0.5 and 1 s); it over-predicts the response at 2 s (ratio 1.30), then the resonance weakens to ratios of 0.87 at 5 s and 0.50 at 10 s, with amplitude about 0.65 of the clean curve at 10 s, consistent with the earlier noise experiment.
 
-<!--RESONANCE_SENTENCE-->
+The propagation prediction therefore describes broadening wherever the pedestrian cannot observe and compensate for the uncertainty; mid-trip observation and large timing noise break the simple single-step variance propagation.
 
 ### Reproduce Milestone 5
 
 ```sh
-uv run python -m nyc_walker.milestone5 --out results --trials 20000 --seed 2026
+uv run --extra notebook python -m nyc_walker.milestone5 --out results --trials 20000 --seed 2026
 uv run --extra notebook jupyter nbconvert --to notebook --execute pedestrian_uncertainty.ipynb --inplace
 uv run python -m unittest discover -s tests -v
 ```
@@ -76,8 +76,8 @@ print(df[["fixed_s", "adaptive_s", "turn_s"]].mean())
 ```
 
 - `PedestrianModel` also reads from optional fields on `Model`: `speed_cv`, `block_speed_cv`, `pace_error_cv`, and `speed_corr`. All default to zero and leave every earlier API unchanged.
-- `StochasticPolicy` solves the uncertainty-aware finite Markov decision problem on a phase/speed grid. With all pedestrian uncertainty and signal noise zero it delegates directly to the original exact solver. `DeterministicRule` applies a clean deterministic policy to a stochastic world for the misspecification benchmark.
-- `general_comparison` / `walking_cv_sweep` / `acceleration_sweep` / `within_sweep` / `signal_noise_sweep` return paired trial or summary data frames. `first_arrival_uncertainty` and `fit_resonance` expose the analytical phase propagation and width fit.
+- `StochasticPolicy` solves the uncertainty-aware finite Markov decision problem on a phase/speed grid, integrating hidden speed and execution draws with equal-probability normal midpoint quadrature (31 nodes by default). With all pedestrian uncertainty and signal noise zero it delegates directly to the original exact solver. `DeterministicRule` applies a clean deterministic policy to a stochastic world for the misspecification benchmark.
+- `general_comparison` / `walking_cv_sweep` / `acceleration_sweep` / `within_sweep` / `signal_noise_sweep` return paired trial or summary data frames. `first_arrival_uncertainty`, `fit_resonance`, and `fit_convolved_resonance` expose the analytical phase propagation and the width fits; the convolved fit is the primary resonance-width measure.
 - The model assumes positive lognormal speed factors, a known personal preferred speed, Gaussian log-speed AR(1) deviations, and acceleration execution noise only on non-nominal intended midpoint adjustments. Monotone routes, exact local countdowns, and synthetic signal schedules remain in force.
 
 ## Milestone 4 · Where the timing peaks come from

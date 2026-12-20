@@ -10,7 +10,9 @@ from nyc_walker.comparison import _rollout
 from nyc_walker.model import signals, visits, walk
 from nyc_walker.noise import _NoisyWave
 from nyc_walker.pedestrian import (PedestrianModel, analytic_wait_gain,
-                                   first_arrival_uncertainty, pedestrian_worlds)
+                                   first_arrival_uncertainty,
+                                   normal_midpoint_quadrature,
+                                   pedestrian_worlds)
 from nyc_walker.stochastic import (DeterministicRule, StochasticPolicy,
                                    stochastic_rollout)
 from nyc_walker.stochastic_experiment import (between_only_comparison,
@@ -160,7 +162,32 @@ class SolverTests(unittest.TestCase):
                 if not allow:
                     np.testing.assert_allclose(result["voluntary"], 0.0, atol=1e-9)
 
-    def test_policy_never_uses_future_random_draws(self):
+    def test_normal_midpoint_quadrature_weights_and_symmetry(self):
+        z, w = normal_midpoint_quadrature(31)
+        self.assertEqual(z.shape, (31,))
+        self.assertAlmostEqual(float(w.sum()), 1.0, places=12)
+        np.testing.assert_allclose(z, -z[::-1], atol=1e-12)
+
+    def test_default_acceleration_quadrature_resolves_walk_boundary(self):
+        # The resonant speed stresses the abrupt WALK-window jump in the
+        # downstream cost.  A low-order Gaussian-Hermite rule biases the DP
+        # mean by several seconds here; the default midpoint rule is converged.
+        from statistics import NormalDist
+        norm = NormalDist()
+        model = replace(WAVE, speed=2.0423, lag=8.0)
+        ped = PedestrianModel(acceleration_cv=.2)
+        default = StochasticPolicy(Trip(), model, ped, bins=512)
+        self.assertEqual(default.quadrature, 31)
+        reference = StochasticPolicy(Trip(), model, ped, bins=512,
+                                     quadrature=61)
+        self.assertAlmostEqual(default.mean_s, reference.mean_s, delta=.25)
+        # Gauss-Hermite nodes integrate the same expectation but converge
+        # poorly across the discontinuity, so make sure the midpoint nodes
+        # are what is being exercised.
+        z, _ = normal_midpoint_quadrature(31)
+        expected = np.array([norm.inv_cdf((i + .5) / 31) for i in range(31)])
+        np.testing.assert_allclose(z, expected, atol=1e-12)
+
         trip = Trip(Corner(86, "Third", "NW"), Corner(82, "First", "SE"))
         ped = PedestrianModel(within_cv=.1, correlation=.4)
         worlds = pedestrian_worlds(ped, 20, 14, seed=55)

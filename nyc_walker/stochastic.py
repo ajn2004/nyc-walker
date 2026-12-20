@@ -2,9 +2,11 @@
 
 The solver is backward induction on a grid of signal phase, preferred speed
 and (when needed) the last within-walker block deviation.  Hidden future speed
-and acceleration draws are integrated with Gaussian quadrature.  Signal
-timing noise on a linked avenue uses the same wrapped-Gaussian convolution as
-the deterministic noise solver.  When all uncertainties are zero the original
+and acceleration draws are integrated with equal-probability normal midpoint
+quadrature (default 31 nodes), which converges reliably across the abrupt
+WALK-window jumps in the downstream value function.  Signal timing noise on
+a linked avenue uses the same wrapped-Gaussian convolution as the
+deterministic noise solver.  When all uncertainties are zero the original
 continuous-phase solver in :mod:`nyc_walker.policy` remains exact; this module
 provides a numerical grid solver for positive uncertainty.
 """
@@ -19,9 +21,12 @@ import numpy as np
 from ._phase import EPS
 from .grid import Trip
 from .model import Model
-from .pedestrian import (PedestrianModel, PedestrianWorlds, gauss_hermite,
-                         local_base_speed, pedestrian_worlds)
+from .pedestrian import (PedestrianModel, PedestrianWorlds,
+                         local_base_speed, normal_midpoint_quadrature,
+                         pedestrian_worlds)
 from .policy import Policy
+
+DEFAULT_QUADRATURE = 31
 
 
 def _resolve_ped(model: Model, ped: PedestrianModel | None) -> PedestrianModel:
@@ -235,7 +240,8 @@ class StochasticPolicy:
                  ped: PedestrianModel | None = None, *,
                  allow_wait: bool = True, signal_lag_sd: float = 0.0,
                  bins: int = 512, p_bins: int | None = None,
-                 u_bins: int | None = None, quadrature: int = 5):
+                 u_bins: int | None = None,
+                 quadrature: int = DEFAULT_QUADRATURE):
         if not isfinite(signal_lag_sd) or signal_lag_sd < 0:
             raise ValueError("signal_lag_sd must be finite and nonnegative")
         if signal_lag_sd and model.pattern != "wave":
@@ -264,7 +270,7 @@ class StochasticPolicy:
             return
         self.cycle = model.cycle
         self.phase_grid = (np.arange(bins) + 0.5) * (model.cycle / bins)
-        self.quad_z, self.quad_w = gauss_hermite(quadrature)
+        self.quad_z, self.quad_w = normal_midpoint_quadrature(quadrature)
         self.rho = ped.correlation if ped.within_cv > 0 else 0.0
         self.within_sigma = ped.within_log_sigma
         self.within_mu = -0.5 * self.within_sigma ** 2

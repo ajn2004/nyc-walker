@@ -212,6 +212,23 @@ def gauss_hermite(n: int):
     return x * sqrt(2.0), w / sqrt(np.pi)
 
 
+def normal_midpoint_quadrature(n: int):
+    """Equal-probability normal midpoint nodes and weights.
+
+    Nodes are ``Phi^{-1}((i + 1/2) / n)`` with equal weight ``1/n``.  In
+    probability space this rule handles the abrupt WALK-window jumps in the
+    downstream value function far better than Gaussian-Hermite nodes, whose
+    convergence for discontinuous integrands is slow and oscillatory.
+    """
+    if type(n) is not int or n < 1:
+        raise ValueError("Quadrature order must be a positive integer")
+    from statistics import NormalDist
+    norm = NormalDist()
+    probabilities = (np.arange(n, dtype=float) + 0.5) / n
+    nodes = np.array([norm.inv_cdf(float(p)) for p in probabilities])
+    return nodes, np.full(n, 1.0 / n)
+
+
 def preferred_nodes(ped: PedestrianModel, n: int = 1):
     """Quantile midpoint nodes and weights for the preferred-speed prior.
 

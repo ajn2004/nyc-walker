@@ -10,6 +10,7 @@ smaller trial counts during development.
 from __future__ import annotations
 
 import argparse
+from dataclasses import replace
 from pathlib import Path
 from statistics import NormalDist
 from math import sqrt
@@ -28,7 +29,8 @@ from .stochastic_experiment import (acceleration_sweep,
                                     signal_noise_sweep,
                                     stochastic_wait_gain_curve, walking_cv_sweep,
                                     within_sweep)
-from .stochastic import StochasticPolicy, stochastic_rollout
+from .stochastic import (DEFAULT_QUADRATURE, StochasticPolicy,
+                         stochastic_rollout)
 
 CV_LEVELS = (0.0, 0.01, 0.02, 0.05, 0.10, 0.15, 0.20)
 ACCEL_LEVELS = CV_LEVELS
@@ -291,6 +293,31 @@ def run_all(out: Path | str = "results", *, trials: int = 20000,
                                      value=b, metric="wait_gain_s",
                                      estimate=turn.mean_s - free.mean_s, se=np.nan,
                                      fixed_path=""))
+    # Quadrature-order convergence for discontinuous WALK-window decisions.
+    # The resonance speed is the strongest stress test for the execution-error
+    # and within-block integrals.
+    resonance_model = replace(model, speed=CENTER)
+    for ped_name, ped, orders in [
+        ("accel_20_resonance", PedestrianModel(acceleration_cv=.20),
+         [15, 31] if quick else [15, 31, 61]),
+        ("within_20_resonance", PedestrianModel(within_cv=.20),
+         [15, 31] if quick else [15, 31, 61]),
+    ]:
+        for q in orders:
+            free = StochasticPolicy(trip, resonance_model, ped,
+                                    allow_wait=True, bins=bins,
+                                    quadrature=q)
+            turn = StochasticPolicy(trip, resonance_model, ped,
+                                    allow_wait=False, bins=bins,
+                                    quadrature=q)
+            for metric, estimate in [
+                ("adaptive_s", free.mean_s),
+                ("wait_gain_s", turn.mean_s - free.mean_s),
+            ]:
+                convergences.append(dict(
+                    check="quadrature", parameter=f"{ped_name}:q={q}",
+                    value=q, metric=metric, estimate=estimate, se=np.nan,
+                    fixed_path=""))
     # Monte Carlo trial convergence for general stochastic model.
     gp = PedestrianModel(within_cv=.10, acceleration_cv=.05)
     for t in ([3000, 6000] if quick else [5000, 10000, 20000]):
@@ -343,6 +370,8 @@ def run_all(out: Path | str = "results", *, trials: int = 20000,
                    estimated_mps=float(replay["estimated_mps_by_step"][trial_idx, step]))
         rows.append(rec)
     pd.DataFrame(rows).to_csv(out / "stochastic_replay_example.csv", index=False)
+    _save_uncertainty_figure(out / "stochastic_uncertainty.png", walk,
+                             profiles)
     import json
     manifest = dict(
         milestone="Milestone 5 stochastic pedestrian behavior",
@@ -353,16 +382,92 @@ def run_all(out: Path | str = "results", *, trials: int = 20000,
                    crossing_m=model.crossing_m,
                    pace_bounds=list(model.pace_bounds)),
         trials=int(trials), seed=int(seed), bins=int(bins),
-        resonance_bins=int(resonance_bins), quick=bool(quick),
+        resonance_bins=int(resonance_bins), quadrature=int(DEFAULT_QUADRATURE),
+        quick=bool(quick),
         cv_levels=list(CV_LEVELS), acceleration_levels=list(ACCEL_LEVELS),
         within_levels=list(WITHIN_LEVELS), signal_levels=list(SIGNAL_LEVELS),
+        signal_resonance_levels=list(SIGNAL_RESONANCE_LEVELS),
         correlation_levels=list(CORRELATION_LEVELS),
-        files=sorted(p.name for p in out.glob("stochastic_*.csv")),
-        notes="Paired common-random-number trials; lognormal positive speeds; "
-              "zero-uncertainty engine uses the original continuous-profile solver.",
+        files=sorted([p.name for p in out.glob("stochastic_*.csv")]
+                     + ["stochastic_uncertainty.png"]),
+        notes=("Paired common-random-number trials; positive unit-mean "
+               "lognormal speed factors; zero-uncertainty engine delegates to "
+               "the original continuous-profile solver; positive uncertainty "
+               "uses a phase/speed grid with equal-probability normal midpoint "
+               "quadrature (31 nodes; convergence checked in "
+               "stochastic_convergence.csv); between-only averages use exact "
+               "deterministic policies over a preferred-speed quantile grid."),
     )
     (out / "stochastic_manifest.json").write_text(json.dumps(manifest, indent=2))
     print(f"Wrote Milestone 5 results to {out}", flush=True)
+
+
+def _save_uncertainty_figure(path, walk, profiles):
+    """Save the three-panel Milestone 5 summary figure from CSV results."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    navy, blue, orange, green, gray = (
+        "#172f47", "#066d86", "#c64728", "#3b7d5a", "#7b8996")
+    fig, axes = plt.subplots(1, 3, figsize=(16.5, 4.9),
+                             layout="constrained")
+    cv = walk.between_cv * 100
+    ax = axes[0]
+    ax.plot(cv, walk.fixed_mean_s, "o-", color=gray, lw=1.8,
+            label="Fixed path")
+    ax.plot(cv, walk.adaptive_mean_s, "o-", color=blue, lw=2.0,
+            label="Optimal adaptive")
+    ax.plot(cv, walk.turn_mean_s, "o--", color=orange, lw=1.6,
+            label="Turn only")
+    ax.set(xlabel="Between-walker speed CV (%)",
+           ylabel="Mean trip time (s)")
+    ax.set_title("Trip time", loc="left", color=navy, weight="bold")
+    ax.legend(fontsize=8, frameon=False)
+    ax.grid(axis="y", color="#e2e8eb", lw=.8)
+
+    ax = axes[1]
+    ax.errorbar(cv, walk.saved_mean_s,
+                yerr=[walk.saved_mean_s - walk.saved_lower_s,
+                      walk.saved_upper_s - walk.saved_mean_s],
+                fmt="o-", color=blue, capsize=3, lw=1.9,
+                label="Adaptive vs fixed")
+    ax.errorbar(cv, walk.wait_gain_mean_s,
+                yerr=[walk.wait_gain_mean_s - walk.wait_gain_lower_s,
+                      walk.wait_gain_upper_s - walk.wait_gain_mean_s],
+                fmt="s--", color=orange, capsize=3, lw=1.5,
+                label="Waiting value")
+    ax.plot(cv, walk.mis_spec_mean_s, "d:", color=green, lw=1.7,
+            label="Naive deterministic loss")
+    ax.axhline(0, color="#9aa8b4", lw=.9)
+    ax.set(xlabel="Between-walker speed CV (%)",
+           ylabel="Seconds (paired mean / 95% CI)")
+    ax.set_title("Value of adaptation", loc="left", color=navy, weight="bold")
+    ax.legend(fontsize=8, frameon=False)
+    ax.grid(axis="y", color="#e2e8eb", lw=.8)
+
+    ax = axes[2]
+    sub = profiles[profiles.axis == "walking_cv"]
+    levels = sorted(sub.axis_value.unique())
+    colors = plt.cm.viridis(np.linspace(.02, .88, len(levels)))
+    for value, color in zip(levels, colors):
+        g = sub[sub.axis_value == value].sort_values("speed")
+        ax.plot(g.speed, g.wait_gain_s, color=color, lw=1.7,
+                label=f"{value * 100:.0f}%")
+    ax.axvline(CENTER, color="#7f8b96", ls=":", lw=1.0)
+    ax.set(xlabel="Base walking speed (m/s)", ylabel="Waiting value (s)")
+    ax.set_title("Resonance broadening", loc="left", color=navy, weight="bold")
+    ax.legend(fontsize=7, frameon=False, ncol=2, loc="upper right")
+    ax.grid(axis="y", color="#e2e8eb", lw=.8)
+
+    for a in axes:
+        for s in a.spines.values():
+            s.set_visible(False)
+    fig.suptitle("Walking-speed uncertainty broadens the waiting peak and "
+                 "raises misspecification cost", color=navy, weight="bold",
+                 fontsize=15)
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
 
 
 def main():

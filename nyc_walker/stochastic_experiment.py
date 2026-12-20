@@ -13,9 +13,9 @@ from .comparison import _rollout, paired_trials, speed_sweep
 from .grid import Trip
 from .model import Model, signals
 from .noise import _NoisyWave, noise_sweep, noise_trials
-from .pedestrian import (PedestrianModel, PedestrianWorlds, first_arrival_uncertainty,
-                         gauss_hermite, local_base_speed, pedestrian_worlds,
-                         preferred_nodes, scaled_model)
+from .pedestrian import (PedestrianModel, PedestrianWorlds,
+                         first_arrival_uncertainty, local_base_speed,
+                         pedestrian_worlds, preferred_nodes, scaled_model)
 from .policy import Policy
 from .stochastic import (DeterministicRule, StochasticPolicy, _graph,
                          _second_half_vec, stochastic_rollout)

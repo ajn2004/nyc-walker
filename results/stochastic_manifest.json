@@ -28,6 +28,8 @@
   "seed": 2026,
   "bins": 1024,
   "resonance_bins": 1024,
+  "quadrature": 31,
+  "quick": false,
   "cv_levels": [
     0.0,
     0.01,
@@ -93,5 +95,5 @@
     "stochastic_walking_cv.csv",
     "stochastic_within_sweep.csv"
   ],
-  "notes": "Paired common-random-number trials; positive unit-mean lognormal speeds; zero-uncertainty engine uses the original continuous-profile solver; exact deterministic convolution for between-only resonance."
+  "notes": "Paired common-random-number trials; positive unit-mean lognormal speed factors; zero-uncertainty engine delegates to the original continuous-profile solver; positive uncertainty uses a phase/speed grid with equal-probability normal midpoint quadrature (31 nodes; convergence checked in stochastic_convergence.csv); between-only averages use exact deterministic policies over a preferred-speed quantile grid."
 }
